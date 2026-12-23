@@ -23,6 +23,11 @@ streamlit run app.py
 The app opens at http://localhost:8501. The first start builds a demo company and trains the forecast,
 which takes roughly 15 seconds. Everything is stored in `data/inventory.db`.
 
+On Windows you can double-click `start.bat` instead.
+
+`streamlit_app.py` is a second entry point for public hosting. It gives each visitor a private copy of the demo
+in memory and saves nothing, while `app.py` keeps your data between runs.
+
 ## Pages
 
 | Page | What it does |

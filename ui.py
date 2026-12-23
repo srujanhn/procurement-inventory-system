@@ -1,6 +1,8 @@
 """Shared pieces of the interface: database session, cached results, formatting and chart style."""
 from __future__ import annotations
 
+from uuid import uuid4
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -14,28 +16,58 @@ ORDER_STATUS = {"open": "Open", "partial": "Part delivered", "received": "Receiv
 
 # ------------------------------------------------------------------ data
 
-@st.cache_resource(show_spinner="First start: building the demo company and training the forecast (about 15 seconds)")
-def _prepare(path: str) -> bool:
-    conn = db.connect(path)
+def _fill(conn) -> None:
     if not db.has_schema(conn):
         db.create_schema(conn)
     if not db.scalar(conn, "SELECT COUNT(*) FROM products"):
         seed.build(conn)
     if forecasting.latest(conn) is None:
         forecasting.run(conn)
+
+
+@st.cache_resource(show_spinner="First start: building the demo company and training the forecast (about 15 seconds)")
+def _prepare(path: str) -> bool:
+    conn = db.connect(path)
+    _fill(conn)
     conn.close()
     return True
 
 
-def prepare() -> None:
-    _prepare(str(db.db_path()))
+@st.cache_resource(show_spinner="Building the demo company and training the forecast (under a minute)")
+def _demo_snapshot() -> bytes:
+    """The finished demo database, built once and copied for each visitor."""
+    conn = db.connect(":memory:")
+    _fill(conn)
+    return conn.serialize()
+
+
+def prepare(shared_demo: bool) -> None:
+    """Give this browser session its database: your saved file, or a private in-memory copy of the demo."""
+    if not shared_demo:
+        _prepare(str(db.db_path()))
+    if "conn" in st.session_state:
+        return
+    if shared_demo:
+        conn = db.connect(":memory:")
+        conn.deserialize(_demo_snapshot())
+        st.session_state.update(conn=conn, visitor=uuid4().hex)
+    else:
+        st.session_state.conn = db.connect()
 
 
 def conn():
-    """One connection per browser session."""
-    if "conn" not in st.session_state:
-        st.session_state.conn = db.connect()
+    """This browser session's database connection."""
     return st.session_state.conn
+
+
+def _owner() -> str:
+    """Whose data this is, so cached results are never shown to another visitor.
+
+    Visitors who have changed nothing still hold identical copies, so they can share results.
+    """
+    if "visitor" not in st.session_state:
+        return str(db.db_path())
+    return st.session_state.visitor if conn().total_changes else "untouched demo"
 
 
 def stamp() -> tuple:
@@ -45,10 +77,10 @@ def stamp() -> tuple:
                (SELECT MAX(po_id) FROM purchase_orders),
                (SELECT COUNT(*) FROM purchase_orders WHERE status = 'cancelled'),
                (SELECT MAX(receipt_id) FROM receipts), (SELECT MAX(created_at) FROM forecast_runs),
-               (SELECT GROUP_CONCAT(value) FROM meta)""").fetchone()) + (str(db.db_path()),)
+               (SELECT GROUP_CONCAT(value) FROM meta)""").fetchone()) + (_owner(),)
 
 
-@st.cache_data(show_spinner=False, max_entries=20)
+@st.cache_data(show_spinner=False, max_entries=100)
 def _decisions(_conn, key):
     options = reorder.supplier_options(_conn)
     return options, reorder.recommend(_conn, options)
@@ -59,7 +91,7 @@ def decisions() -> tuple[pd.DataFrame, pd.DataFrame]:
     return _decisions(conn(), stamp())
 
 
-@st.cache_data(show_spinner=False, max_entries=20)
+@st.cache_data(show_spinner=False, max_entries=100)
 def _query(_conn, sql, params, key):
     return db.query(_conn, sql, params)
 
@@ -125,7 +157,10 @@ def day(value) -> str:
 def sidebar() -> None:
     today = procurement.as_of(conn())
     with st.sidebar:
-        if db.get_meta(conn(), "dataset") == "demo":
+        if "visitor" in st.session_state:
+            st.caption("Live demo with simulated trading data. This copy is yours alone: try anything. "
+                       "Reloading the page starts it afresh.")
+        elif db.get_meta(conn(), "dataset") == "demo":
             st.caption("Demo company with simulated trading data. Load your own on the Data page.")
         st.caption(f"Sales recorded up to {day(today)}")
         age = (today - pd.Timestamp(forecasting.latest(conn())["as_of"]).date()).days
@@ -161,3 +196,24 @@ def chart(fig: go.Figure, height: int = 300, y_title: str = "", legend: bool = F
     fig.update_yaxes(showgrid=grid, gridcolor=c["grid"], zeroline=False, tickfont_color=c["soft"], title_text=y_title,
                      title_font=dict(color=c["soft"], size=13), automargin=True)
     st.plotly_chart(fig, width="stretch", theme=None, config={"displayModeBar": False})
+
+
+# ------------------------------------------------------------------ app
+
+def run(shared_demo: bool = False) -> None:
+    st.set_page_config(page_title="Procurement and inventory", page_icon=":material/inventory_2:", layout="wide")
+    prepare(shared_demo)
+
+    page = st.navigation([
+        st.Page("views/overview.py", title="Overview", icon=":material/dashboard:", default=True),
+        st.Page("views/reorder.py", title="Reorder", icon=":material/shopping_cart:"),
+        st.Page("views/orders.py", title="Purchase orders", icon=":material/receipt_long:"),
+        st.Page("views/inventory.py", title="Inventory", icon=":material/inventory_2:"),
+        st.Page("views/forecast.py", title="Demand forecast", icon=":material/trending_up:"),
+        st.Page("views/suppliers.py", title="Suppliers", icon=":material/local_shipping:"),
+        st.Page("views/data.py", title="Data", icon=":material/database:"),
+    ])
+    sidebar()
+    st.title(page.title)
+    show_flash()
+    page.run()
