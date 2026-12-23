@@ -13,12 +13,12 @@ open_lines = lines[lines["qty_outstanding"] > 0]
 late = open_lines[open_lines["expected_date"] < today.isoformat()]
 recent = lines[lines["completed_date"] > (pd.Timestamp(today) - pd.Timedelta(days=180)).date().isoformat()]
 
-a, b, c, d = st.columns(4)
-a.metric("Stock value", ui.money((items["on_hand"] * items["unit_cost"]).sum()), border=True,
+cards = st.container(horizontal=True)
+cards.metric("Stock value", ui.money((items["on_hand"] * items["unit_cost"]).sum()), border=True,
          help="Stock on hand at the latest purchase price")
-b.metric("Products to order now", f"{len(urgent)} of {len(items)}", border=True)
-c.metric("Late order lines", len(late), border=True, help="Past the date the supplier promised and still not complete")
-d.metric("On time, last 6 months",
+cards.metric("Products to order now", f"{len(urgent)} of {len(items)}", border=True)
+cards.metric("Late order lines", len(late), border=True, help="Past the date the supplier promised and still not complete")
+cards.metric("On time, last 6 months",
          f"{(recent['completed_date'] <= recent['expected_date']).mean():.0%}" if len(recent) else "No deliveries",
          border=True, help="Share of order lines complete by the promised date")
 

@@ -47,11 +47,11 @@ item = items[items["product_id"] == product_id].iloc[0]
 choices = options[options["product_id"] == product_id].sort_values("yearly_cost")
 best = choices.iloc[0]
 
-a, b, c, d = st.columns(4)
-a.metric("In stock + on order", f"{item['position']:,}", border=True)
-b.metric("Reorder point", f"{item['reorder_point']:,.0f}", border=True)
-c.metric("of which safety stock", f"{item['safety_stock']:,.0f}", border=True)
-d.metric("Usual order size", f"{item['order_size']:,}", border=True)
+cards = st.container(horizontal=True)
+cards.metric("In stock + on order", f"{item['position']:,}", border=True)
+cards.metric("Reorder point", f"{item['reorder_point']:,.0f}", border=True)
+cards.metric("of which safety stock", f"{item['safety_stock']:,.0f}", border=True)
+cards.metric("Usual order size", f"{item['order_size']:,}", border=True)
 st.write(
     f"An order placed now has to last about {best['lead_mean'] + reorder.REVIEW_DAYS:.0f} days: "
     f"{best['lead_mean']:.0f} for delivery and {reorder.REVIEW_DAYS} until the next weekly review. "

@@ -3,6 +3,8 @@
 A supply chain tool that forecasts demand with machine learning, tracks purchase orders and supplier
 deliveries in SQL, and works out what to reorder, from whom and how much.
 
+**[Open the live demo](https://procurement-inventory-system.streamlit.app)**. If it is asleep, click the button to wake it and give it a minute.
+
 Built with Python, SQLite, scikit-learn and Streamlit. The demo company and its trading data are simulated.
 
 ![Overview page](docs/overview.png)

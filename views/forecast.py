@@ -28,10 +28,10 @@ sales = past.set_index(pd.to_datetime(past["movement_date"]))["units"].reindex(d
 empty = forecasting.closing_stock(conn, dates, [product_id])[:, 0] == 0
 
 own = metrics[(metrics["product_id"] == product_id) & (metrics["model"] == run["model"])]
-a, b, c = st.columns(3)
-a.metric("Next 4 weeks", f"{f['units'].head(28).sum():,.0f} units", border=True)
-b.metric("Previous 4 weeks sold", f"{sales.tail(28).sum():,.0f} units", border=True)
-c.metric("Usual 4-week error, this product", f"{own['wape_4_weeks'].iat[0]:.0%}" if len(own) else "Not measured", border=True,
+cards = st.container(horizontal=True)
+cards.metric("Next 4 weeks", f"{f['units'].head(28).sum():,.0f} units", border=True)
+cards.metric("Previous 4 weeks sold", f"{sales.tail(28).sum():,.0f} units", border=True)
+cards.metric("Usual 4-week error, this product", f"{own['wape_4_weeks'].iat[0]:.0%}" if len(own) else "Not measured", border=True,
          help="How far 4-week totals were off, on average, when past periods were forecast")
 
 colour = ui.colours()
