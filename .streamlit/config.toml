@@ -6,3 +6,6 @@ primaryColor = "#338ced"
 
 [browser]
 gatherUsageStats = false
+
+[server]
+showEmailPrompt = false
